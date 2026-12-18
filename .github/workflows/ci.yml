@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    name: Test & Compile (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift version
+        run: swiftc --version
+
+      - name: Run unit tests (Swift 5 mode)
+        run: bash run-tests.sh
+
+      - name: Run unit tests (Swift 6 mode)
+        run: |
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          swiftc -swift-version 6 -o "$TMP/tests6" Sources/Placement.swift Tests/main.swift
+          "$TMP/tests6"
+
+      - name: Verify Universal builds (Full & Core-only)
+        run: bash scripts/build-release.sh --version dev --skip-dmg

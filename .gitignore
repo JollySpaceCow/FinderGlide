@@ -1,0 +1,8 @@
+.DS_Store
+dist/
+build/
+*.dmg
+*.zip
+*.tar.gz
+.swiftpm/
+DerivedData/

@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.1). Leave blank to create a manual build tag.'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark release as a pre-release'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish macOS Release
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine release tag and flags
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            PRERELEASE=false
+            if [[ "$TAG" == *-* ]]; then
+              PRERELEASE=true
+            fi
+          else
+            INPUT_TAG="${{ inputs.tag }}"
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              TAG="v1.0.0-build.${GITHUB_RUN_NUMBER}"
+            fi
+            PRERELEASE="${{ inputs.prerelease }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests (Swift 5 & Swift 6 modes)
+        run: |
+          bash run-tests.sh
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          swiftc -swift-version 6 -o "$TMP/tests6" Sources/Placement.swift Tests/main.swift
+          "$TMP/tests6"
+
+      - name: Build Universal macOS release artefacts
+        run: |
+          bash scripts/build-release.sh \
+            --version "${{ steps.meta.outputs.version }}" \
+            --build-number "${{ github.run_number }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+## FinderGlide $TAG (macOS Universal: Apple Silicon & Intel)
+
+### Special Builds Included
+- **\`FinderGlide-v${VER}-macOS-Universal.dmg\`** — Drag-and-drop macOS installer containing \`FinderGlide.app\` with the full Settings window and menu bar icon.
+- **\`FinderGlide-v${VER}-macOS-Universal.zip\`** — Full \`FinderGlide.app\` bundle plus \`install-prebuilt.sh\` to set up automatic launch at login without needing Xcode Command Line Tools.
+- **\`FinderGlide-Core-v${VER}-macOS-Universal.zip\`** — Lightweight headless **Core-only** build (no menu bar icon or settings window; configured via \`~/Library/Application Support/FinderGlide/config.json\`).
+- **\`SHA256SUMS.txt\`** — SHA-256 verification checksums.
+
+> **First run note:** Because these builds are ad-hoc signed, if macOS Gatekeeper warns on launch, run \`bash install-prebuilt.sh\` (which clears quarantine automatically) or right-click \`FinderGlide.app\` and choose **Open**.
+EOF
+
+          FLAGS=(--title "FinderGlide $TAG" --notes-file "$NOTES_FILE" --generate-notes)
+          if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && ! git rev-parse "$TAG" >/dev/null 2>&1; then
+              FLAGS+=(--target "${GITHUB_SHA}")
+            fi
+            gh release create "$TAG" dist/* "${FLAGS[@]}"
+          fi
