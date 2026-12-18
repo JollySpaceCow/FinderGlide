@@ -73,19 +73,19 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
           VER="${{ steps.meta.outputs.version }}"
           NOTES_FILE="$(mktemp)"
-          cat > "$NOTES_FILE" <<EOF
-## FinderGlide $TAG (macOS Universal: Apple Silicon & Intel)
+          printf '%s\n' \
+            "## FinderGlide $TAG (macOS Universal: Apple Silicon & Intel)" \
+            "" \
+            "### Special Builds Included" \
+            "- **\`FinderGlide-v${VER}-macOS-Universal.dmg\`** — Drag-and-drop macOS installer containing \`FinderGlide.app\` with the full Settings window and menu bar icon." \
+            "- **\`FinderGlide-v${VER}-macOS-Universal.zip\`** — Full \`FinderGlide.app\` bundle plus \`install-prebuilt.sh\` to set up automatic launch at login without needing Xcode Command Line Tools." \
+            "- **\`FinderGlide-Core-v${VER}-macOS-Universal.zip\`** — Lightweight headless **Core-only** build (no menu bar icon or settings window; configured via \`~/Library/Application Support/FinderGlide/config.json\`)." \
+            "- **\`SHA256SUMS.txt\`** — SHA-256 verification checksums." \
+            "" \
+            "> **First run note:** Because these builds are ad-hoc signed, if macOS Gatekeeper warns on launch, run \`bash install-prebuilt.sh\` (which clears quarantine automatically) or right-click \`FinderGlide.app\` and choose **Open**." \
+            > "$NOTES_FILE"
 
-### Special Builds Included
-- **\`FinderGlide-v${VER}-macOS-Universal.dmg\`** — Drag-and-drop macOS installer containing \`FinderGlide.app\` with the full Settings window and menu bar icon.
-- **\`FinderGlide-v${VER}-macOS-Universal.zip\`** — Full \`FinderGlide.app\` bundle plus \`install-prebuilt.sh\` to set up automatic launch at login without needing Xcode Command Line Tools.
-- **\`FinderGlide-Core-v${VER}-macOS-Universal.zip\`** — Lightweight headless **Core-only** build (no menu bar icon or settings window; configured via \`~/Library/Application Support/FinderGlide/config.json\`).
-- **\`SHA256SUMS.txt\`** — SHA-256 verification checksums.
-
-> **First run note:** Because these builds are ad-hoc signed, if macOS Gatekeeper warns on launch, run \`bash install-prebuilt.sh\` (which clears quarantine automatically) or right-click \`FinderGlide.app\` and choose **Open**.
-EOF
-
-          FLAGS=(--title "FinderGlide $TAG" --notes-file "$NOTES_FILE" --generate-notes)
+          FLAGS=(--title "FinderGlide $TAG" --notes "$(cat "$NOTES_FILE")" --generate-notes)
           if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
             FLAGS+=(--prerelease)
           fi
