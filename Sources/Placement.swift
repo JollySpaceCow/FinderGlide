@@ -5,7 +5,7 @@ import CoreGraphics
 
 // Placement.swift
 // ---------------------------------------------------------------------------
-// All of FinderGlide's decision-making lives here: settings, easing, screen
+// All of Finder Glider's decision-making lives here: settings, easing, screen
 // coordinate maths and "where should this window go?". Nothing in this file
 // touches AppKit or the Accessibility API, so it can be (and is) unit-tested
 // anywhere. See Tests/main.swift.
@@ -550,7 +550,7 @@ struct GlideConfig: Equatable {
 
     // MARK: File format
 
-    static let helpText = "Easiest way to change these: click the FinderGlide icon in the menu bar and choose Settings. You can also edit this file by hand: changes apply to the next Finder window, no restart needed. layouts is a list of window layouts and activeLayout is the one new windows use (switch it from the menu bar icon). In each layout, widthPercent and heightPercent size the window as a percentage of the usable screen (menu bar and Dock excluded), widthPoints and heightPoints (a number, or null) give a fixed size instead, and horizontalBias and verticalBias place it: 0 hugs the left or top edge, 0.5 is centred, 1 hugs the right or bottom edge. cascadeStepPoints is the offset between stacked windows (0 = no cascade). animationSeconds 0 means jump straight there. easing is linear, easeOut or easeInOut. onlySmallWindows leaves alone any window that is already at least smallWindowPercent of the layout size in both directions, so only small windows get resized. skipTitlesEndingWith lists title endings to leave alone (Get Info windows end in Info). Set enabled to false to pause the whole thing."
+    static let helpText = "Easiest way to change these: click the Finder Glider icon in the menu bar and choose Settings. You can also edit this file by hand: changes apply to the next Finder window, no restart needed. layouts is a list of window layouts and activeLayout is the one new windows use (switch it from the menu bar icon). In each layout, widthPercent and heightPercent size the window as a percentage of the usable screen (menu bar and Dock excluded), widthPoints and heightPoints (a number, or null) give a fixed size instead, and horizontalBias and verticalBias place it: 0 hugs the left or top edge, 0.5 is centred, 1 hugs the right or bottom edge. cascadeStepPoints is the offset between stacked windows (0 = no cascade). animationSeconds 0 means jump straight there. easing is linear, easeOut or easeInOut. onlySmallWindows leaves alone any window that is already at least smallWindowPercent of the layout size in both directions, so only small windows get resized. skipTitlesEndingWith lists title endings to leave alone (Get Info windows end in Info). Set enabled to false to pause the whole thing."
 
     /// What a brand-new config file contains.
     static var defaultJSON: String {

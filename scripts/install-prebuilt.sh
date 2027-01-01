@@ -1,15 +1,25 @@
 #!/bin/bash
-# Installs a prebuilt FinderGlide.app from a release archive into ~/Applications and enables login start.
+# Installs a prebuilt Finder Glider.app from a release archive into ~/Applications and enables login start.
 set -euo pipefail
 
-NAME="FinderGlide"
-LABEL="local.finderglide"
+NAME="FinderGlider"
+APP_NAME="Finder Glider"
+LABEL="local.finderglider"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC_APP="$HERE/$NAME.app"
-APP="$HOME/Applications/$NAME.app"
+SRC_APP="$HERE/$APP_NAME.app"
+APP="$HOME/Applications/$APP_NAME.app"
 AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
+SUPPORT="$HOME/Library/Application Support/$NAME"
 LOGFILE="$HOME/Library/Logs/$NAME.log"
 DOMAIN="gui/$(id -u)"
+
+# Clean up any earlier FinderGlide installation and carry settings across.
+OLD_NAME="FinderGlide"
+OLD_LABEL="local.finderglide"
+OLD_APP="$HOME/Applications/$OLD_NAME.app"
+OLD_AGENT="$HOME/Library/LaunchAgents/$OLD_LABEL.plist"
+OLD_SUPPORT="$HOME/Library/Application Support/$OLD_NAME"
+OLD_LOG="$HOME/Library/Logs/$OLD_NAME.log"
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -23,7 +33,16 @@ xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>
 say "Stopping any older copy"
 launchctl bootout "$DOMAIN/$LABEL" >/dev/null 2>&1 || true
 pkill -x "$NAME" >/dev/null 2>&1 || true
+launchctl bootout "$DOMAIN/$OLD_LABEL" >/dev/null 2>&1 || true
+pkill -x "$OLD_NAME" >/dev/null 2>&1 || true
 tccutil reset Accessibility "$LABEL" >/dev/null 2>&1 || true
+tccutil reset Accessibility "$OLD_LABEL" >/dev/null 2>&1 || true
+
+if [ -f "$OLD_SUPPORT/config.json" ] && [ ! -f "$SUPPORT/config.json" ]; then
+  say "Bringing your settings across from FinderGlide"
+  mkdir -p "$SUPPORT"
+  cp "$OLD_SUPPORT/config.json" "$SUPPORT/config.json"
+fi
 
 say "Installing to $APP"
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
@@ -42,13 +61,19 @@ launchctl enable "$DOMAIN/$LABEL" >/dev/null 2>&1 || true
 launchctl bootstrap "$DOMAIN" "$AGENT" \
   || die "launchctl would not load the agent. Try logging out and in again, or check System Settings > General > Login Items & Extensions."
 
+if [ -e "$OLD_APP" ] || [ -e "$OLD_AGENT" ] || [ -e "$OLD_SUPPORT" ] || [ -e "$OLD_LOG" ]; then
+  say "Removing the old FinderGlide"
+  rm -f "$OLD_AGENT" "$OLD_LOG"
+  rm -rf "$OLD_APP" "$OLD_SUPPORT"
+fi
+
 cat <<DONE
 
-Done. FinderGlide is installed and running.
+Done. $APP_NAME is installed and running.
 
 ONE MORE STEP (needed again after every reinstall):
   macOS will ask for Accessibility permission. Click "Open System Settings", then switch
-  FinderGlide on under Privacy & Security > Accessibility. Nothing moves until you do.
+  "$APP_NAME" on under Privacy & Security > Accessibility. Nothing moves until you do.
 
   Log    : $LOGFILE
   Remove : bash "$HERE/uninstall.sh"

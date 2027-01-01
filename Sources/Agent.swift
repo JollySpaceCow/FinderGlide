@@ -10,11 +10,11 @@ import ApplicationServices
 
 // MARK: - Paths, logging, settings
 
-let finderGlideSupportDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent("Library/Application Support/FinderGlide", isDirectory: true)
-let finderGlideConfigURL: URL = finderGlideSupportDirectory.appendingPathComponent("config.json")
+let finderGliderSupportDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Application Support/FinderGlider", isDirectory: true)
+let finderGliderConfigURL: URL = finderGliderSupportDirectory.appendingPathComponent("config.json")
 
-/// Writes a timestamped line to stderr (launchd sends that to ~/Library/Logs/FinderGlide.log). 24-hour clock.
+/// Writes a timestamped line to stderr (launchd sends that to ~/Library/Logs/FinderGlider.log). 24-hour clock.
 func logLine(_ message: String) {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -25,7 +25,7 @@ func logLine(_ message: String) {
 
 /// Read fresh for every window, so edits to config.json apply straight away.
 func loadConfig() -> GlideConfig {
-    guard let data = try? Data(contentsOf: finderGlideConfigURL) else {
+    guard let data = try? Data(contentsOf: finderGliderConfigURL) else {
         return GlideConfig()
     }
     guard let config = GlideConfig.parse(data) else {
@@ -42,11 +42,11 @@ func loadSettings() -> GlideSettings {
 
 func writeDefaultConfigIfMissing() {
     let manager = FileManager.default
-    if manager.fileExists(atPath: finderGlideConfigURL.path) { return }
+    if manager.fileExists(atPath: finderGliderConfigURL.path) { return }
     do {
-        try manager.createDirectory(at: finderGlideSupportDirectory, withIntermediateDirectories: true)
-        try GlideConfig.defaultJSON.write(to: finderGlideConfigURL, atomically: true, encoding: .utf8)
-        logLine("Wrote default settings to \(finderGlideConfigURL.path)")
+        try manager.createDirectory(at: finderGliderSupportDirectory, withIntermediateDirectories: true)
+        try GlideConfig.defaultJSON.write(to: finderGliderConfigURL, atomically: true, encoding: .utf8)
+        logLine("Wrote default settings to \(finderGliderConfigURL.path)")
     } catch {
         logLine("Could not write the default config: \(error.localizedDescription)")
     }
@@ -56,8 +56,8 @@ func writeDefaultConfigIfMissing() {
 @discardableResult
 func saveConfig(_ config: GlideConfig) -> Bool {
     do {
-        try FileManager.default.createDirectory(at: finderGlideSupportDirectory, withIntermediateDirectories: true)
-        try config.jsonString().write(to: finderGlideConfigURL, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: finderGliderSupportDirectory, withIntermediateDirectories: true)
+        try config.jsonString().write(to: finderGliderConfigURL, atomically: true, encoding: .utf8)
         return true
     } catch {
         logLine("Could not save settings: \(error.localizedDescription)")
@@ -75,10 +75,10 @@ func screenGeometry() -> (full: [CGRect], visible: [CGRect]) {
     return (full, visible)
 }
 
-/// Only one FinderGlide may run at a time. The lock is held for as long as the process lives.
+/// Only one Finder Glider may run at a time. The lock is held for as long as the process lives.
 func acquireSingleInstanceLock() -> Bool {
-    try? FileManager.default.createDirectory(at: finderGlideSupportDirectory, withIntermediateDirectories: true)
-    let path = finderGlideSupportDirectory.appendingPathComponent("instance.lock").path
+    try? FileManager.default.createDirectory(at: finderGliderSupportDirectory, withIntermediateDirectories: true)
+    let path = finderGliderSupportDirectory.appendingPathComponent("instance.lock").path
     let descriptor = open(path, O_CREAT | O_RDWR, 0o644)
     if descriptor < 0 { return true }   // can't take a lock: carry on rather than refuse to run
     return flock(descriptor, LOCK_EX | LOCK_NB) == 0
@@ -106,7 +106,7 @@ enum AX {
         guard let raw = value(element, attribute), CFGetTypeID(raw) == CFBooleanGetTypeID() else {
             return nil
         }
-        return CFBooleanGetValue((raw as! CFBoolean))
+        return CFBooleanGetValue(raw as! CFBoolean)
     }
 
     static func pointValue(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
@@ -144,6 +144,23 @@ enum AX {
     static func childRoles(of element: AXUIElement) -> [String] {
         let children = (value(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
         return children.compactMap { string($0, kAXRoleAttribute) }
+    }
+
+    /// Looks for an element with this role below `root`, a few levels deep, giving up after `maxNodes` elements
+    /// so a huge window can never make this slow.
+    static func containsRole(_ root: AXUIElement, _ role: String, maxDepth: Int, maxNodes: Int = 120) -> Bool {
+        var queue: [(element: AXUIElement, depth: Int)] = [(root, 0)]
+        var index = 0
+        while index < queue.count && index < maxNodes {
+            let item = queue[index]
+            index += 1
+            if item.depth > 0 && string(item.element, kAXRoleAttribute) == role { return true }
+            if item.depth < maxDepth {
+                let children = (value(item.element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+                for child in children { queue.append((element: child, depth: item.depth + 1)) }
+            }
+        }
+        return false
     }
 
     static func windows(of application: AXUIElement) -> [AXUIElement] {
@@ -429,7 +446,7 @@ final class FinderAgent {
             start()
             return
         }
-        logLine("Needs Accessibility permission: System Settings > Privacy & Security > Accessibility > switch FinderGlide on. Waiting...")
+        logLine("Needs Accessibility permission: System Settings > Privacy & Security > Accessibility > switch Finder Glider on. Waiting...")
         let poller = Timer(timeInterval: 2, repeats: true) { [weak self] timer in
             if AXIsProcessTrusted() {
                 timer.invalidate()
@@ -561,7 +578,7 @@ final class FinderAgent {
         if settings.standardWindowsOnly && subrole != kAXStandardWindowSubrole {
             return skip("it is a \(subrole), not an ordinary Finder window")
         }
-        if isGetInfoLike(window, settings: settings) { return skip("it looks like a Get Info window") }
+        if let reason = reasonToSkip(window, settings: settings, application: application) { return skip(reason) }
         if AX.bool(window, "AXFullScreen") == true { return skip("full screen") }
         if AX.bool(window, kAXMinimizedAttribute) == true { return skip("minimised") }
         guard AX.isSettable(window, kAXPositionAttribute), AX.isSettable(window, kAXSizeAttribute) else {
@@ -573,6 +590,10 @@ final class FinderAgent {
             self.retained.removeAll { $0 === finished }
             if frame == nil { return }
             let latest = loadSettings()
+            if let reason = self.reasonToSkip(window, settings: latest, application: application) {
+                if latest.verbose { logLine("Left a window alone: \(reason)") }
+                return
+            }
             let outcome = self.placeAndGlide(window,
                                              application: application,
                                              settings: latest,
@@ -590,10 +611,40 @@ final class FinderAgent {
         return !AX.childRoles(of: window).contains(kAXToolbarRole)
     }
 
+    /// Copy, move and delete progress windows are ordinary windows to macOS. They have a progress bar and, unlike a
+    /// folder window, no sidebar. (A sidebar means "folder window", so a spinner inside a folder window doesn't count.)
+    private func isProgressLike(_ window: AXUIElement) -> Bool {
+        if AX.childRoles(of: window).contains(kAXSplitGroupRole) { return false }
+        return AX.containsRole(window, kAXProgressIndicatorRole, maxDepth: 4)
+    }
+
+    /// Each Finder tab is its own window underneath. A tab shows up as a "new window" but belongs to an existing one,
+    /// so it has a tab bar, or sits exactly on top of another Finder window.
+    private func isTabLike(_ window: AXUIElement, application: AXUIElement) -> Bool {
+        if AX.childRoles(of: window).contains(kAXTabGroupRole) { return true }
+        guard let frame = AX.frame(of: window) else { return false }
+        for other in AX.windows(of: application) where !CFEqual(other, window) {
+            if AX.string(other, kAXSubroleAttribute) == kAXStandardWindowSubrole,
+               let otherFrame = AX.frame(of: other),
+               Placement.isClose(frame, otherFrame, tolerance: 2) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Why a window should be left alone, or nil if it looks like a normal new Finder window.
+    private func reasonToSkip(_ window: AXUIElement, settings: GlideSettings, application: AXUIElement) -> String? {
+        if isGetInfoLike(window, settings: settings) { return "it looks like a Get Info window" }
+        if isProgressLike(window) { return "it looks like a copy or progress window" }
+        if isTabLike(window, application: application) { return "it looks like a new tab in an existing window, not a new window" }
+        return nil
+    }
+
     private func describeWindow(_ window: AXUIElement) -> String {
         let title = AX.string(window, kAXTitleAttribute) ?? "(no title)"
         let subrole = AX.string(window, kAXSubroleAttribute) ?? "none"
-        let roles = AX.childRoles(of: window).prefix(10).joined(separator: ", ")
+        let roles = AX.childRoles(of: window).prefix(14).joined(separator: ", ")
         return "\"\(title)\", subrole \(subrole), contains [\(roles)]"
     }
 
@@ -611,6 +662,7 @@ final class FinderAgent {
         for other in AX.windows(of: application) where !CFEqual(other, window) {
             if AX.string(other, kAXSubroleAttribute) == kAXStandardWindowSubrole,
                !isGetInfoLike(other, settings: settings),
+               !isProgressLike(other),
                let origin = AX.pointValue(other, kAXPositionAttribute) {
                 otherOrigins.append(origin)
             }
@@ -677,27 +729,28 @@ final class FinderAgent {
 
     // MARK: Used by the settings window
 
-    /// Finder's front browser window, even while FinderGlide itself is the active app.
+    /// Finder's front browser window, even while Finder Glider itself is the active app.
     private func frontWindow(of application: AXUIElement) -> AXUIElement? {
         for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
             if let raw = AX.value(application, attribute), CFGetTypeID(raw) == AXUIElementGetTypeID() {
                 let candidate = raw as! AXUIElement
                 if AX.string(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole,
-                   !isGetInfoLike(candidate, settings: loadSettings()) {
+                   !isGetInfoLike(candidate, settings: loadSettings()),
+                   !isProgressLike(candidate) {
                     return candidate
                 }
             }
         }
         let settings = loadSettings()
         return AX.windows(of: application).first {
-            AX.string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole && !isGetInfoLike($0, settings: settings)
+            AX.string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole && !isGetInfoLike($0, settings: settings) && !isProgressLike($0)
         }
     }
 
     /// Moves the front Finder window to where `settings` say, as a demonstration.
     func tryOnFrontWindow(settings: GlideSettings) -> String {
         guard let application = finderElement else {
-            return "FinderGlide isn't connected to Finder yet. Check the Accessibility permission."
+            return "Finder Glider isn't connected to Finder yet. Check the Accessibility permission."
         }
         guard let window = frontWindow(of: application) else { return "Open a Finder window first." }
         guard AX.isSettable(window, kAXPositionAttribute), AX.isSettable(window, kAXSizeAttribute) else {
@@ -714,7 +767,7 @@ final class FinderAgent {
     /// Reads the front Finder window's size and position back into settings.
     func captureFrontWindow(basedOn settings: GlideSettings) -> (settings: GlideSettings?, message: String) {
         guard let application = finderElement else {
-            return (nil, "FinderGlide isn't connected to Finder yet. Check the Accessibility permission.")
+            return (nil, "Finder Glider isn't connected to Finder yet. Check the Accessibility permission.")
         }
         guard let window = frontWindow(of: application), let frame = AX.frame(of: window) else {
             return (nil, "Open a Finder window, set it up how you like, then press this again.")

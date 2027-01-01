@@ -1,4 +1,4 @@
-# FinderGlide
+# Finder Glider
 
 Every new Finder window glides to the size and spot you choose, and you can keep several named layouts, such as **Front and centre** and **Tall on the right**, and switch between them from the menu bar. It's a small background app with a menu bar icon. It works however the window was opened (Cmd+N, the Dock's right-click menu, double-clicking a folder or disk on the Desktop).
 
@@ -8,18 +8,20 @@ Every new Finder window glides to the size and spot you choose, and you can keep
 
 Each [GitHub Release](https://github.com/JollySpaceCow/FinderGlide/releases) includes Universal macOS builds (Apple Silicon & Intel):
 
-- **`FinderGlide-vX.Y.Z-macOS-Universal.dmg`** — Drag `FinderGlide.app` into Applications, open it, and grant Accessibility permission.
-- **`FinderGlide-vX.Y.Z-macOS-Universal.zip`** — Unzip and run `bash install-prebuilt.sh` to install into `~/Applications/FinderGlide.app` and start automatically at login.
-- **`FinderGlide-Core-vX.Y.Z-macOS-Universal.zip`** — Headless **Core-only** special build (no menu bar icon or settings window; configured purely via `config.json`).
+- **`FinderGlider-vX.Y.Z-macOS-Universal.dmg`** — Drag `Finder Glider.app` into Applications, open it, and grant Accessibility permission.
+- **`FinderGlider-vX.Y.Z-macOS-Universal.zip`** — Unzip and run `bash install-prebuilt.sh` to install into `~/Applications/Finder Glider.app` and start automatically at login.
+- **`FinderGlider-Core-vX.Y.Z-macOS-Universal.zip`** — Headless **Core-only** special build (no menu bar icon or settings window; configured purely via `config.json`).
 
 ### Option B: Build from source
 
-1. Open Terminal and go into this folder, for example `cd ~/Downloads/FinderGlide`
+1. Open Terminal and go into this folder, for example `cd ~/Downloads/FinderGlider`
 2. Run `bash install.sh` (needs Apple's command line tools; if they're missing the script says so, and `xcode-select --install` gets them)
-3. When macOS asks, allow Accessibility: **System Settings > Privacy & Security > Accessibility > FinderGlide on**. Nothing moves until you do. **You need to do this again after every reinstall**, because a rebuilt app counts as a new app to macOS.
+3. When macOS asks, allow Accessibility: **System Settings > Privacy & Security > Accessibility > Finder Glider on**. Nothing moves until you do. **You need to do this again after every reinstall**, because a rebuilt app counts as a new app to macOS.
 4. Press Cmd+N in Finder.
 
 If macOS shows a "Background Items Added" notice, leave it allowed (System Settings > General > Login Items & Extensions).
+
+**Upgrading from FinderGlide (the old name)?** Just run `bash install.sh` (or `bash install-prebuilt.sh` from a release `.zip`). It removes the old app and login item and brings your settings across.
 
 ## Layouts
 
@@ -48,11 +50,23 @@ Menu bar icon > **Settings...**
 - Tick boxes to pause, to stagger stacked windows, and to hide the menu bar icon.
 - **Hover over any setting and press Delete (backspace) to reset it.** For a size or position, that means the built-in value for that layout (Tall on the right goes back to 34% wide, and so on; your own layouts go back to Front and centre's values). Delete still deletes text normally while you're typing in the Name box.
 
-Everything saves as you go and applies to the next window you open. If you hide the icon, open FinderGlide again from the Applications folder inside your home folder to get this window back (or run `~/Applications/FinderGlide.app/Contents/MacOS/FinderGlide --settings`).
+Everything saves as you go and applies to the next window you open. If you hide the icon, open Finder Glider again from the Applications folder inside your home folder to get this window back (or run `"$HOME/Applications/Finder Glider.app/Contents/MacOS/FinderGlider" --settings`).
+
+## Windows it leaves alone
+
+Finder makes plenty of windows that aren't folder windows, and Finder Glider tries to recognise and skip them:
+
+- **Get Info windows**: the title ends in " Info" and there's no toolbar.
+- **Copy, move and delete progress windows**: they contain a progress bar and, unlike a folder window, have no sidebar.
+- **New tabs**: inside Finder every tab is really its own window, tucked into the tab bar. A tab is skipped if its window has a tab bar, or sits exactly on top of another Finder window.
+- Full-screen and minimised windows, and dialogs and panels (`standardWindowsOnly`).
+- Windows that are already big enough, when **Only resize small windows** is on.
+
+The menu bar's **Move front window to** and the **Try it** button always move the window, whatever those rules say, because you asked for it directly.
 
 ## Settings file (optional)
 
-`~/Library/Application Support/FinderGlide/config.json` holds the same settings. An older single-placement file is read automatically: your old size and position become the **Front and centre** layout and the two tall ones are added next to it.
+`~/Library/Application Support/FinderGlider/config.json` holds the same settings. An older single-placement file is read automatically: your old size and position become the **Front and centre** layout and the two tall ones are added next to it.
 
 Each entry in `layouts` has:
 
@@ -70,7 +84,7 @@ Each entry in `layouts` has:
 | `cascadeStepPoints` | Offset between stacked windows (0 = off). They step away from the edge the window is hugging, so tall side windows fan out sideways | 26 |
 | `animationSeconds` | Length of the glide (0 = jump straight there) | 0.32 |
 | `easing` | `easeOut`, `easeInOut` or `linear` | `easeOut` |
-| `startDelaySeconds` | Pause before FinderGlide starts looking at a new window | 0.08 |
+| `startDelaySeconds` | Pause before Finder Glider starts looking at a new window | 0.08 |
 | `standardWindowsOnly` | Leave dialogs and panels alone | `true` |
 | `onlySmallWindows` | Only resize windows that are smaller than `smallWindowPercent` of the layout in width or height | `true` |
 | `smallWindowPercent` | How much of the layout's size counts as big enough (30 to 100) | 80 |
@@ -81,20 +95,18 @@ Each entry in `layouts` has:
 
 A folder that really is called something ending in " Info" still gets moved, as long as its window has a toolbar (normal Finder windows do). For other languages, add the local word for Info to `skipTitlesEndingWith`.
 
-The menu bar's **Move front window to** and the **Try it** button always move the window, whatever the small-window rule says, because you asked for it directly.
-
 It respects Reduce motion (it jumps instead of gliding), and if you grab a window while it's gliding it lets go straight away.
 
 ## How it handles Finder's own tricks
 
-Finder animates some windows open (the zoom out of a Desktop icon) and can apply a window's remembered size a moment late. So FinderGlide waits until the window has stopped moving before it glides it, then watches it for just over a second and puts it back if Finder moves it again. The moment the mouse is pressed it stops watching, so it never fights you.
+Finder animates some windows open (the zoom out of a Desktop icon) and can apply a window's remembered size a moment late. So Finder Glider waits until the window has stopped moving before it glides it, then watches it for just over a second and puts it back if Finder moves it again. The moment the mouse is pressed it stops watching, so it never fights you.
 
-## If it doesn't glide
+## If it doesn't glide, or moves something it shouldn't
 
-- Watch the log: `tail -f ~/Library/Logs/FinderGlide.log`
-- "Needs Accessibility permission": switch FinderGlide on in the list above.
-- Ticked, but it still says it needs permission: run `tccutil reset Accessibility local.finderglide`, then `launchctl kickstart -k gui/$(id -u)/local.finderglide`, and allow it again.
-- A window it shouldn't touch, or one it missed: set `"verbose": true`, open the window again, and read the log. Each new window is logged with its title and what it contains, along with why it was moved or left alone. Paste those lines to Claude.
+- Watch the log: `tail -f ~/Library/Logs/FinderGlider.log`
+- "Needs Accessibility permission": switch Finder Glider on in the list above.
+- Ticked, but it still says it needs permission: run `tccutil reset Accessibility local.finderglider`, then `launchctl kickstart -k gui/$(id -u)/local.finderglider`, and allow it again.
+- A window it shouldn't touch, or one it missed: set `"verbose": true`, open the window again, and read the log. Each new window is logged as `New window: "title", subrole ..., contains [...]`, followed by either `Left a window alone: <reason>` or what it did. Paste those lines to Claude and the rules can be tightened.
 - Delete doesn't reset a setting: make sure the settings window is the front window and the mouse is over the setting (a tooltip appears if you pause there).
 - Choppy in a huge folder: lower the glide time, or set it to Off.
 
@@ -105,9 +117,9 @@ Finder animates some windows open (the zoom out of a Desktop icon) and can apply
 
 ## What has and hasn't been tested
 
-Tested (off-Mac): the placement, layout and settings logic, 129 checks, passing under Swift 5 and Swift 6 language modes (`bash run-tests.sh` runs them on your Mac). That includes layout add, delete and rename, reading older config files, cascading next to a screen edge, and the big-enough rule. The app code, including the settings window, type-checks against stand-ins for Apple's API. The installer was dry-run with fake macOS commands: a normal install, an automatic fall-back to the core glider if the settings window fails to build, a total build failure that leaves your existing install untouched, and a home folder with spaces and an ampersand.
+Tested (off-Mac): the placement, layout and settings logic, 129 checks, passing under Swift 5 and Swift 6 language modes (`bash run-tests.sh` runs them on your Mac). That includes layout add, delete and rename, reading older config files, cascading next to a screen edge, and the big-enough rule. The app code, including the settings window, type-checks against stand-ins for Apple's API. The installer and uninstaller were dry-run with fake macOS commands: a fresh install, an upgrade from the old FinderGlide (settings carried across, old files removed), an automatic fall-back to the core glider if the settings window fails to build, a total build failure that leaves your existing install untouched, and a home folder with spaces and an ampersand.
 
-Not tested: anything that needs a real Mac screen. That means the live Accessibility calls, how the settings window actually looks and lays out, the hover-and-Delete reset, the menu bar lists, and the Desktop-open fix. If a control looks off or something misbehaves, say what you see.
+Not tested: anything that needs a real Mac screen. That means the live Accessibility calls, how the settings window actually looks and lays out, the hover-and-Delete reset, the menu bar lists, and the rules that recognise tabs, progress windows and Get Info windows, which are based on how those windows are normally built rather than on Finder itself. If a control looks off or something misbehaves, say what you see.
 
 ## Automated releases
 

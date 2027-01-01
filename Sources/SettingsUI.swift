@@ -10,7 +10,7 @@ import Cocoa
 
 extension Notification.Name {
     /// Posted inside this app when the menu bar changes the config, so an open settings window can refresh itself.
-    static let finderGlideConfigChanged = Notification.Name("local.finderglide.configChanged")
+    static let finderGliderConfigChanged = Notification.Name("local.finderglider.configChanged")
 }
 
 /// AppKit controls report clicks to a target/selector pair. This lets us hand them a closure instead.
@@ -152,7 +152,7 @@ final class SettingsController: NSObject {
     init(agent: FinderAgent) {
         self.agent = agent
         super.init()
-        changeObserver = NotificationCenter.default.addObserver(forName: .finderGlideConfigChanged,
+        changeObserver = NotificationCenter.default.addObserver(forName: .finderGliderConfigChanged,
                                                                 object: nil,
                                                                 queue: .main) { [weak self] _ in
             self?.reloadFromDisk()
@@ -406,7 +406,7 @@ final class SettingsController: NSObject {
             self.changeOptions { $0.showMenuBarIcon = show }
             self.onIconPreferenceChanged?(show)
             if !show {
-                self.statusLabel.stringValue = "Icon hidden. To get this window back, open FinderGlide again from the Applications folder inside your home folder."
+                self.statusLabel.stringValue = "Icon hidden. To get this window back, open Finder Glider again from the Applications folder inside your home folder."
             }
         }
 
@@ -440,7 +440,7 @@ final class SettingsController: NSObject {
                                  styleMask: [.titled, .closable, .miniaturizable],
                                  backing: .buffered,
                                  defer: false)
-        newWindow.title = "FinderGlide"
+        newWindow.title = "Finder Glider"
         newWindow.isReleasedWhenClosed = false
         newWindow.contentView = stack
         newWindow.setContentSize(stack.fittingSize)
@@ -559,7 +559,7 @@ final class SettingsController: NSObject {
         if saveConfig(config) {
             statusLabel.stringValue = message
         } else {
-            statusLabel.stringValue = "Could not save. See ~/Library/Logs/FinderGlide.log"
+            statusLabel.stringValue = "Could not save. See ~/Library/Logs/FinderGlider.log"
         }
         refresh()
     }
@@ -642,7 +642,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if statusItem != nil { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            if let image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "FinderGlide") {
+            if let image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: "Finder Glider") {
                 image.isTemplate = true
                 button.image = image
             } else {
@@ -661,11 +661,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         attach({ [weak self] in self?.togglePause() }, to: pauseItem, keeping: &targets)
         menu.addItem(pauseItem)
         menu.addItem(makeItem("Open log") {
-            let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/FinderGlide.log")
+            let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/FinderGlider.log")
             _ = NSWorkspace.shared.open(log)
         })
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(makeItem("Quit FinderGlide", key: "q") {
+        menu.addItem(makeItem("Quit Finder Glider", key: "q") {
             NSApplication.shared.terminate(nil)
         })
         item.menu = menu
@@ -703,14 +703,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         var config = loadConfig()
         config.setActive(name)
         saveConfig(config)
-        NotificationCenter.default.post(name: .finderGlideConfigChanged, object: nil)
+        NotificationCenter.default.post(name: .finderGliderConfigChanged, object: nil)
     }
 
     private func togglePause() {
         var config = loadConfig()
         config.options.enabled = !config.options.enabled
         saveConfig(config)
-        NotificationCenter.default.post(name: .finderGlideConfigChanged, object: nil)
+        NotificationCenter.default.post(name: .finderGliderConfigChanged, object: nil)
     }
 
     private func makeItem(_ title: String, key: String = "", handler: @escaping () -> Void) -> NSMenuItem {

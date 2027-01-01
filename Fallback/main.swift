@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         writeDefaultConfigIfMissing()
-        logLine("FinderGlide started (core only: no settings window in this build)")
+        logLine("Finder Glider started (core only: no settings window in this build)")
         agent.startWhenTrusted()
     }
 
@@ -21,8 +21,8 @@ if !acquireSingleInstanceLock() {
     exit(0)
 }
 
-let finderGlideApp = NSApplication.shared
-finderGlideApp.setActivationPolicy(.accessory)
-let finderGlideDelegate = AppDelegate()
-finderGlideApp.delegate = finderGlideDelegate
-finderGlideApp.run()
+let finderGliderApp = NSApplication.shared
+finderGliderApp.setActivationPolicy(.accessory)
+let finderGliderDelegate = AppDelegate()
+finderGliderApp.delegate = finderGliderDelegate
+finderGliderApp.run()

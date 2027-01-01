@@ -3,7 +3,7 @@ import Foundation
 import CoreGraphics
 #endif
 
-// Self-check for FinderGlide's placement logic.
+// Self-check for Finder Glider's placement logic.
 // Run with:  bash run-tests.sh
 // It only exercises Sources/Placement.swift (pure maths and settings parsing); it does not touch Finder.
 

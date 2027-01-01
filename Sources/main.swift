@@ -1,10 +1,10 @@
 import Cocoa
 
-// FinderGlide: a small background app that moves every new Finder window to the size and
+// Finder Glider: a small background app that moves every new Finder window to the size and
 // place you choose, with a smooth glide. Settings: click the menu bar icon > Settings.
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static let showSettingsNotification = Notification.Name("local.finderglide.showSettings")
+    static let showSettingsNotification = Notification.Name("local.finderglider.showSettings")
 
     private let agent = FinderAgent()
     private lazy var settingsController = SettingsController(agent: agent)
@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         writeDefaultConfigIfMissing()
-        logLine("FinderGlide started")
+        logLine("Finder Glider started")
         agent.startWhenTrusted()
 
         menuBar.onOpenSettings = { [weak self] in self?.settingsController.show() }
@@ -54,8 +54,8 @@ if !acquireSingleInstanceLock() {
     exit(0)
 }
 
-let finderGlideApp = NSApplication.shared
-finderGlideApp.setActivationPolicy(.accessory)
-let finderGlideDelegate = AppDelegate()
-finderGlideApp.delegate = finderGlideDelegate
-finderGlideApp.run()
+let finderGliderApp = NSApplication.shared
+finderGliderApp.setActivationPolicy(.accessory)
+let finderGliderDelegate = AppDelegate()
+finderGliderApp.delegate = finderGliderDelegate
+finderGliderApp.run()

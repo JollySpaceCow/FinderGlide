@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>local.finderglide</string>
+    <string>local.finderglider</string>
     <key>CFBundleName</key>
-    <string>FinderGlide</string>
+    <string>Finder Glider</string>
     <key>CFBundleDisplayName</key>
-    <string>FinderGlide</string>
+    <string>Finder Glider</string>
     <key>CFBundleExecutable</key>
-    <string>FinderGlide</string>
+    <string>FinderGlider</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>
@@ -17,7 +17,7 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
