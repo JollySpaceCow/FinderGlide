@@ -320,6 +320,101 @@ final class Glide {
     }
 }
 
+/// Bounces one Finder window around its screen with Solitaire-style gravity until stopped or clicked.
+final class SolitaireBounce {
+    let window: AXUIElement
+    private let application: AXUIElement
+    private let visible: CGRect
+    private let onFinish: (SolitaireBounce) -> Void
+
+    private var state: Placement.Solitaire.State
+    private var timer: Timer?
+    private var lastTickAt = 0.0
+    private var sawMouseUp = true
+    private var restoreEnhancedUI = false
+    private var stopped = false
+
+    init(window: AXUIElement,
+         application: AXUIElement,
+         visible: CGRect,
+         initialState: Placement.Solitaire.State,
+         onFinish: @escaping (SolitaireBounce) -> Void) {
+        self.window = window
+        self.application = application
+        self.visible = visible
+        self.state = initialState
+        self.onFinish = onFinish
+    }
+
+    func start() {
+        if stopped { return }
+        sawMouseUp = (NSEvent.pressedMouseButtons == 0)
+        AX.settleFrame(window, state.frame)
+
+        if AX.bool(application, "AXEnhancedUserInterface") == true {
+            restoreEnhancedUI = (AX.setBool(application, "AXEnhancedUserInterface", false) == .success)
+        }
+
+        lastTickAt = ProcessInfo.processInfo.systemUptime
+        let ticker = Timer(timeInterval: 1.0 / 75.0, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+        RunLoop.main.add(ticker, forMode: .common)
+        timer = ticker
+    }
+
+    func stop() {
+        if stopped { return }
+        stopped = true
+        timer?.invalidate()
+        timer = nil
+        if restoreEnhancedUI {
+            AX.setBool(application, "AXEnhancedUserInterface", true)
+        }
+        onFinish(self)
+    }
+
+    private func tick() {
+        if stopped { return }
+
+        if NSEvent.pressedMouseButtons != 0 {
+            if sawMouseUp && mouseIsInsideWindow() {
+                stop()
+                return
+            }
+        } else {
+            sawMouseUp = true
+        }
+
+        let now = ProcessInfo.processInfo.systemUptime
+        let dt = now - lastTickAt
+        lastTickAt = now
+
+        state = Placement.Solitaire.step(
+            state,
+            in: visible,
+            dt: dt,
+            kickSpeed: { Double.random(in: 620...960) },
+            nudgeVx: {
+                let speed = Double.random(in: 300...560)
+                return Bool.random() ? speed : -speed
+            }
+        )
+
+        let error = AX.setPosition(window, state.frame.origin)
+        if error == .invalidUIElement || error == .apiDisabled {
+            stop()
+        }
+    }
+
+    private func mouseIsInsideWindow() -> Bool {
+        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return true }
+        let cocoa = NSEvent.mouseLocation
+        let axPoint = CGPoint(x: cocoa.x, y: primaryHeight - cocoa.y)
+        return state.frame.insetBy(dx: -8, dy: -8).contains(axPoint)
+    }
+}
+
 // MARK: - Waiting for Finder, and holding the result
 
 /// Finder animates some new windows open (the zoom from a Desktop icon, for example) and can apply a remembered
@@ -458,6 +553,8 @@ final class FinderAgent {
     private var finderElement: AXUIElement?
     private var recentWindows: [AXUIElement] = []
     private var retained: [AnyObject] = []   // glides and watchers that are still running
+    private var bounces: [SolitaireBounce] = []
+    private var solitaireGeneration = 0
     private var workspaceTokens: [NSObjectProtocol] = []
     private var started = false
 
@@ -553,6 +650,7 @@ final class FinderAgent {
     }
 
     private func detach() {
+        stopAllSolitaire()
         if let current = observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(current), .commonModes)
         }
@@ -616,6 +714,11 @@ final class FinderAgent {
             let latest = loadSettings()
             if let reason = self.reasonToSkip(window, settings: latest, application: application, settled: true) {
                 if latest.verbose { logLine("Left a window alone: \(reason)") }
+                return
+            }
+            if latest.solitaireMode {
+                let outcome = self.launchSolitaire(window, application: application)
+                if latest.verbose { logLine(outcome) }
                 return
             }
             let outcome = self.placeAndGlide(window,
@@ -796,27 +899,99 @@ final class FinderAgent {
         watcher.start()
     }
 
+    // MARK: Solitaire mode
+
+    /// Turns Solitaire mode on or off: launches open Finder browser windows when enabled, or stops bouncing.
+    @discardableResult
+    func setSolitaireMode(_ enabled: Bool) -> String {
+        if !enabled {
+            stopAllSolitaire()
+            return "Solitaire mode off."
+        }
+        guard let application = finderElement else {
+            return "Solitaire mode on (open Finder windows will bounce once Finder is watched)."
+        }
+        let settings = loadSettings()
+        let windows = AX.windows(of: application).filter { isBrowserWindow($0, settings: settings) }
+        guard !windows.isEmpty else {
+            return "Solitaire mode on. Open a Finder window to see it bounce!"
+        }
+        solitaireGeneration += 1
+        let generation = solitaireGeneration
+        for (index, window) in windows.enumerated() {
+            let delay = Double(index) * 0.12
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self, self.solitaireGeneration == generation else { return }
+                self.launchSolitaire(window, application: application)
+            }
+        }
+        return "Solitaire mode on! Click a bouncing window or toggle Solitaire mode off to stop."
+    }
+
+    private func stopAllSolitaire() {
+        solitaireGeneration += 1
+        let active = bounces
+        bounces.removeAll()
+        for bounce in active {
+            bounce.stop()
+        }
+    }
+
+    @discardableResult
+    private func launchSolitaire(_ window: AXUIElement, application: AXUIElement) -> String {
+        guard !bounces.contains(where: { CFEqual($0.window, window) }) else {
+            return "Already bouncing."
+        }
+        guard let current = AX.frame(of: window),
+              AX.isSettable(window, kAXPositionAttribute),
+              AX.isSettable(window, kAXSizeAttribute) else {
+            return "That window can't bounce."
+        }
+        let geometry = screenGeometry()
+        guard let index = ScreenSpace.bestScreenIndex(for: current, among: geometry.full),
+              index < geometry.visible.count else {
+            return "No screens found."
+        }
+        let visible = geometry.visible[index]
+        let cardFrame = Placement.Solitaire.cardFrame(from: current, in: visible)
+        let speed = Double.random(in: 340...620)
+        let vx = Bool.random() ? speed : -speed
+        let vy = -Double.random(in: 240...540)
+        let initialState = Placement.Solitaire.State(frame: cardFrame, vx: vx, vy: vy)
+
+        let bounce = SolitaireBounce(window: window,
+                                     application: application,
+                                     visible: visible,
+                                     initialState: initialState) { [weak self] finished in
+            self?.bounces.removeAll { $0 === finished }
+        }
+        bounces.append(bounce)
+        bounce.start()
+        return "Solitaire bounce started (\(describe(cardFrame)))"
+    }
+
     // MARK: Used by the settings window
+
+    private func isBrowserWindow(_ candidate: AXUIElement, settings: GlideSettings) -> Bool {
+        return AX.string(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole
+            && !isGetInfoLike(candidate, settings: settings)
+            && !isProgressLike(candidate)
+            && !isDiskImageLike(candidate)
+            && !isNonBrowserLike(candidate)
+    }
 
     /// Finder's front browser window, even while Finder Glider itself is the active app.
     private func frontWindow(of application: AXUIElement) -> AXUIElement? {
         let settings = loadSettings()
-        func isBrowserWindow(_ candidate: AXUIElement) -> Bool {
-            return AX.string(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole
-                && !isGetInfoLike(candidate, settings: settings)
-                && !isProgressLike(candidate)
-                && !isDiskImageLike(candidate)
-                && !isNonBrowserLike(candidate)
-        }
         for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
             if let raw = AX.value(application, attribute), CFGetTypeID(raw) == AXUIElementGetTypeID() {
                 let candidate = raw as! AXUIElement
-                if isBrowserWindow(candidate) {
+                if isBrowserWindow(candidate, settings: settings) {
                     return candidate
                 }
             }
         }
-        return AX.windows(of: application).first { isBrowserWindow($0) }
+        return AX.windows(of: application).first { isBrowserWindow($0, settings: settings) }
     }
 
     /// Moves the front Finder window to where `settings` say, as a demonstration.

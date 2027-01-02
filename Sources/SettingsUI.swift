@@ -138,6 +138,7 @@ final class SettingsController: NSObject {
     private let enabledCheck = NSButton(checkboxWithTitle: "Glide new Finder windows", target: nil, action: nil)
     private let staggerCheck = NSButton(checkboxWithTitle: "Stagger windows so they don't pile up exactly", target: nil, action: nil)
     private let iconCheck = NSButton(checkboxWithTitle: "Show the icon in the menu bar", target: nil, action: nil)
+    private let solitaireCheck = NSButton(checkboxWithTitle: "Solitaire mode (bounce windows around like you just won)", target: nil, action: nil)
     private let onlySmallCheck = NSButton(checkboxWithTitle: "Only resize small windows (leave big ones alone)", target: nil, action: nil)
     private let smallSlider = NSSlider(value: 80, minValue: 30, maxValue: 100, target: nil, action: nil)
     private let smallValue = NSTextField(labelWithString: "")
@@ -304,6 +305,8 @@ final class SettingsController: NSObject {
         registerReset(staggerCheck) { [weak self] in self?.resetStagger() }
         add(iconCheck)
         registerReset(iconCheck) { [weak self] in self?.resetIcon() }
+        add(solitaireCheck)
+        registerReset(solitaireCheck) { [weak self] in self?.resetSolitaire() }
 
         let resetButton = NSButton(title: "Reset everything", target: nil, action: nil)
         statusLabel.textColor = NSColor.secondaryLabelColor
@@ -409,6 +412,12 @@ final class SettingsController: NSObject {
                 self.statusLabel.stringValue = "Icon hidden. To get this window back, open Finder Glider again from the Applications folder inside your home folder."
             }
         }
+        wire(solitaireCheck) { [weak self] in
+            guard let self = self else { return }
+            let on = (self.solitaireCheck.state == .on)
+            self.changeOptions { $0.solitaireMode = on }
+            self.statusLabel.stringValue = self.agent.setSolitaireMode(on)
+        }
 
         // Buttons.
         wire(captureButton) { [weak self] in
@@ -432,6 +441,7 @@ final class SettingsController: NSObject {
             self.config = fresh
             self.finishChange("Everything is back to the defaults.")
             self.onIconPreferenceChanged?(fresh.options.showMenuBarIcon)
+            self.agent.setSolitaireMode(false)
         }
 
         installKeyMonitor()
@@ -543,6 +553,12 @@ final class SettingsController: NSObject {
         onIconPreferenceChanged?(original)
     }
 
+    private func resetSolitaire() {
+        let original = GlideSettings().solitaireMode
+        changeOptions("Solitaire mode off.") { $0.solitaireMode = original }
+        agent.setSolitaireMode(original)
+    }
+
     // MARK: Changing and showing values
 
     private func changeLayout(_ message: String = "Saved.", _ mutate: (inout GlideLayout) -> Void) {
@@ -600,6 +616,7 @@ final class SettingsController: NSObject {
         enabledCheck.state = settings.enabled ? .on : .off
         staggerCheck.state = settings.cascadeStepPoints > 0 ? .on : .off
         iconCheck.state = settings.showMenuBarIcon ? .on : .off
+        solitaireCheck.state = settings.solitaireMode ? .on : .off
         onlySmallCheck.state = settings.onlySmallWindows ? .on : .off
         smallSlider.doubleValue = settings.smallWindowPercent
         smallSlider.isEnabled = settings.onlySmallWindows
@@ -628,6 +645,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var targets: [ActionTarget] = []
     private var layoutTargets: [ActionTarget] = []
     private let pauseItem = NSMenuItem(title: "Pause gliding", action: nil, keyEquivalent: "")
+    private let solitaireItem = NSMenuItem(title: "Solitaire mode", action: nil, keyEquivalent: "")
     private let layoutItem = NSMenuItem(title: "New windows open as", action: nil, keyEquivalent: "")
     private let moveItem = NSMenuItem(title: "Move front window to", action: nil, keyEquivalent: "")
     private let layoutMenu = NSMenu()
@@ -660,6 +678,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         attach({ [weak self] in self?.togglePause() }, to: pauseItem, keeping: &targets)
         menu.addItem(pauseItem)
+        attach({ [weak self] in self?.toggleSolitaire() }, to: solitaireItem, keeping: &targets)
+        menu.addItem(solitaireItem)
         menu.addItem(makeItem("Open log") {
             let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/FinderGlider.log")
             _ = NSWorkspace.shared.open(log)
@@ -683,6 +703,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         let config = loadConfig()
         pauseItem.state = config.options.enabled ? .off : .on
+        solitaireItem.state = config.options.solitaireMode ? .on : .off
 
         layoutMenu.removeAllItems()
         moveMenu.removeAllItems()
@@ -710,6 +731,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         var config = loadConfig()
         config.options.enabled = !config.options.enabled
         saveConfig(config)
+        NotificationCenter.default.post(name: .finderGliderConfigChanged, object: nil)
+    }
+
+    private func toggleSolitaire() {
+        var config = loadConfig()
+        config.options.solitaireMode = !config.options.solitaireMode
+        saveConfig(config)
+        agent.setSolitaireMode(config.options.solitaireMode)
         NotificationCenter.default.post(name: .finderGliderConfigChanged, object: nil)
     }
 

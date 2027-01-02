@@ -47,7 +47,7 @@ Menu bar icon > **Settings...**
 - **Try it on front window** glides your front Finder window to the current layout.
 - **Glide time** and **Style** control the motion. They apply to every layout.
 - **Only resize small windows** (on by default): a new window that's already big enough is left exactly as Finder made it, and only small ones get moved and resized. **Small below** sets how big "big enough" is, as a percentage of the layout's size in both width and height (80% by default), and shows what that means in points on your screen. If your Finder's small default window is being left alone, raise it; if windows you'd call big are still being resized, lower it.
-- Tick boxes to pause, to stagger stacked windows, and to hide the menu bar icon.
+- Tick boxes to pause, to stagger stacked windows, to hide the menu bar icon, and for **Solitaire mode** (bounces your Finder windows around the screen like winning Solitaire; click a bouncing window or untick it to stop).
 - **Hover over any setting and press Delete (backspace) to reset it.** For a size or position, that means the built-in value for that layout (Tall on the right goes back to 34% wide, and so on; your own layouts go back to Front and centre's values). Delete still deletes text normally while you're typing in the Name box.
 
 Everything saves as you go and applies to the next window you open. If you hide the icon, open Finder Glider again from the Applications folder inside your home folder to get this window back (or run `"$HOME/Applications/Finder Glider.app/Contents/MacOS/FinderGlider" --settings`).
@@ -92,6 +92,7 @@ Each entry in `layouts` has:
 | `smallWindowPercent` | How much of the layout's size counts as big enough (30 to 100) | 80 |
 | `skipTitlesEndingWith` | Windows whose title ends this way are left alone. Get Info windows end in " Info" | `[" Info"]` |
 | `showMenuBarIcon` | Show the menu bar icon | `true` |
+| `solitaireMode` | Bounce Finder windows around the screen like winning Solitaire | `false` |
 | `enabled` | `false` pauses everything | `true` |
 | `verbose` | `true` logs every decision, for troubleshooting | `false` |
 

@@ -72,6 +72,8 @@ struct GlideSettings: Equatable {
     var skipTitlesEndingWith = [" Info"]
     /// Whether the little window icon appears in the menu bar (it opens the settings window).
     var showMenuBarIcon = true
+    /// Bounces Finder windows around the screen like winning Solitaire.
+    var solitaireMode = false
     var verbose = false
 }
 
@@ -140,6 +142,7 @@ extension GlideSettings {
             settings.skipTitlesEndingWith = list.compactMap { $0 as? String }.filter { !$0.isEmpty }
         }
         if let value = flag("showMenuBarIcon") { settings.showMenuBarIcon = value }
+        if let value = flag("solitaireMode") { settings.solitaireMode = value }
         if let value = flag("verbose") { settings.verbose = value }
         return settings
     }
@@ -299,6 +302,82 @@ enum Placement {
                       y: mix(a.origin.y, b.origin.y),
                       width: mix(a.size.width, b.size.width),
                       height: mix(a.size.height, b.size.height))
+    }
+
+    /// Physics for Solitaire mode: windows shrink to card proportions (if large) and bounce inside `visible`.
+    enum Solitaire {
+        struct State: Equatable {
+            var frame: CGRect
+            var vx: Double
+            var vy: Double
+        }
+
+        static let gravity = 1900.0
+        static let floorRestitution = 0.84
+        static let wallRestitution = 0.97
+        static let ceilingRestitution = 0.75
+        static let minBounceSpeed = 260.0
+
+        static func cardFrame(from current: CGRect, in visible: CGRect) -> CGRect {
+            let maxWidth = max(340.0, Double(visible.width) * 0.8)
+            let maxHeight = max(260.0, Double(visible.height) * 0.8)
+            let width = bounded(min(Double(current.width), Double(visible.width) * 0.45),
+                                between: min(340.0, Double(visible.width)),
+                                and: maxWidth).rounded()
+            let height = bounded(min(Double(current.height), Double(visible.height) * 0.45),
+                                 between: min(260.0, Double(visible.height)),
+                                 and: maxHeight).rounded()
+            let maxX = max(Double(visible.minX), Double(visible.maxX) - width)
+            let maxY = max(Double(visible.minY), Double(visible.maxY) - height)
+            let x = bounded(Double(current.minX), between: Double(visible.minX), and: maxX).rounded()
+            let y = bounded(Double(current.minY), between: Double(visible.minY), and: maxY).rounded()
+            return CGRect(x: x, y: y, width: width, height: height)
+        }
+
+        static func step(_ state: State,
+                         in visible: CGRect,
+                         dt: Double,
+                         kickSpeed: () -> Double,
+                         nudgeVx: () -> Double) -> State {
+            let clampedDt = bounded(dt, between: 0, and: 0.05)
+            var x = Double(state.frame.minX) + state.vx * clampedDt
+            var y = Double(state.frame.minY) + state.vy * clampedDt
+            var vx = state.vx
+            var vy = state.vy + gravity * clampedDt
+
+            let minX = Double(visible.minX)
+            let maxX = max(minX, Double(visible.maxX) - Double(state.frame.width))
+            let minY = Double(visible.minY)
+            let maxY = max(minY, Double(visible.maxY) - Double(state.frame.height))
+
+            if x <= minX {
+                x = minX
+                vx = abs(vx) * wallRestitution
+            } else if x >= maxX {
+                x = maxX
+                vx = -abs(vx) * wallRestitution
+            }
+
+            if y <= minY {
+                y = minY
+                vy = abs(vy) * ceilingRestitution
+            } else if y >= maxY {
+                y = maxY
+                vy = -abs(vy) * floorRestitution
+                if abs(vy) < minBounceSpeed {
+                    vy = -abs(kickSpeed())
+                    if abs(vx) < 180 {
+                        vx = nudgeVx()
+                    }
+                }
+            }
+
+            let nextFrame = CGRect(x: x.rounded(),
+                                   y: y.rounded(),
+                                   width: state.frame.width,
+                                   height: state.frame.height)
+            return State(frame: nextFrame, vx: vx, vy: vy)
+        }
     }
 
     /// The reverse of `plan`: given where a window sits now, which percentages and biases would put a new window there?
@@ -577,6 +656,7 @@ struct GlideConfig: Equatable {
           "smallWindowPercent": \(jsonNumberText(options.smallWindowPercent)),
           "skipTitlesEndingWith": [\(skipList)],
           "showMenuBarIcon": \(options.showMenuBarIcon),
+          "solitaireMode": \(options.solitaireMode),
           "verbose": \(options.verbose)
         }
         """

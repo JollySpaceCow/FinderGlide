@@ -184,6 +184,7 @@ func runAllTests() -> Int32 {
     customConfig.options.onlySmallWindows = false
     customConfig.options.smallWindowPercent = 65
     customConfig.options.showMenuBarIcon = false
+    customConfig.options.solitaireMode = true
     customConfig.options.verbose = true
     customConfig.options.skipTitlesEndingWith = [" Info", " \"Quoted\" \\ Path", "tab\there"]
     customConfig.layouts = [
@@ -355,6 +356,21 @@ func runAllTests() -> Int32 {
     check(smallCfg?.options.onlySmallWindows == false && smallCfg?.options.smallWindowPercent == 30, "the checkbox is read, and the percentage is clamped to 30-100")
     check(loadConfig("{\"smallWindowPercent\": 900}")?.options.smallWindowPercent == 100, "a percentage over 100 is clamped")
     check(loadConfig("{}")?.options.onlySmallWindows == true, "an older config with no such key gets the option switched on")
+
+    print("Solitaire mode")
+    check(GlideSettings().solitaireMode == false, "Solitaire mode is off by default")
+    check(parse("{\"solitaireMode\": true}")?.solitaireMode == true, "solitaireMode flag is read")
+    let card = Placement.Solitaire.cardFrame(from: CGRect(x: 100, y: 100, width: 1100, height: 700), in: visible)
+    check(card.width <= visible.width * 0.45 + 1 && card.height <= visible.height * 0.45 + 1, "large windows shrink to bouncy card proportions")
+    let floorStart = Placement.Solitaire.State(frame: CGRect(x: 200, y: visible.maxY - card.height - 2, width: card.width, height: card.height), vx: 300, vy: 400)
+    let bouncedFloor = Placement.Solitaire.step(floorStart, in: visible, dt: 0.02, kickSpeed: { 750 }, nudgeVx: { -400 })
+    check(bouncedFloor.frame.maxY <= visible.maxY && bouncedFloor.vy < 0, "hitting the bottom edge bounces upward")
+    let weakFloor = Placement.Solitaire.State(frame: CGRect(x: 200, y: visible.maxY - card.height, width: card.width, height: card.height), vx: 50, vy: 100)
+    let kicked = Placement.Solitaire.step(weakFloor, in: visible, dt: 0.02, kickSpeed: { 750 }, nudgeVx: { -400 })
+    check(kicked.vy == -750 && kicked.vx == -400, "slow bounces get a fresh Solitaire kick")
+    let rightWall = Placement.Solitaire.State(frame: CGRect(x: visible.maxX - card.width, y: 200, width: card.width, height: card.height), vx: 500, vy: 0)
+    let bouncedWall = Placement.Solitaire.step(rightWall, in: visible, dt: 0.02, kickSpeed: { 750 }, nudgeVx: { -400 })
+    check(bouncedWall.frame.maxX <= visible.maxX && bouncedWall.vx < 0, "hitting the right edge bounces left")
 
     print("")
     print("\(checks - failures)/\(checks) checks passed")
