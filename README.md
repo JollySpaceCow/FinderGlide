@@ -58,6 +58,8 @@ Finder makes plenty of windows that aren't folder windows, and Finder Glider tri
 
 - **Get Info windows**: the title ends in " Info" and there's no toolbar.
 - **Copy, move and delete progress windows**: they contain a progress bar and, unlike a folder window, have no sidebar.
+- **Disk image (DMG) windows**: Finder windows whose folder lives on a mounted disk image.
+- **Connect to Server (`Cmd+K`) and utility windows**: windows that have no toolbar or sidebar and no non-DMG folder URL.
 - **New tabs**: inside Finder every tab is really its own window, tucked into the tab bar. A tab is skipped if its window has a tab bar, or sits exactly on top of another Finder window.
 - Full-screen and minimised windows, and dialogs and panels (`standardWindowsOnly`).
 - Windows that are already big enough, when **Only resize small windows** is on.

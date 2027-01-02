@@ -1,5 +1,6 @@
 import Cocoa
 import ApplicationServices
+import DiskArbitration
 
 // Agent.swift
 // ---------------------------------------------------------------------------
@@ -100,6 +101,29 @@ enum AX {
 
     static func string(_ element: AXUIElement, _ attribute: String) -> String? {
         return value(element, attribute) as? String
+    }
+
+    static func fileURL(_ element: AXUIElement, _ attribute: String) -> URL? {
+        guard let raw = value(element, attribute) else { return nil }
+        if let url = raw as? URL {
+            return url.isFileURL ? url : nil
+        }
+        if let text = raw as? String {
+            if let url = URL(string: text), url.isFileURL { return url }
+            if text.hasPrefix("/") { return URL(fileURLWithPath: text) }
+        }
+        return nil
+    }
+
+    /// Resolves the folder or volume URL a Finder window represents, if exposed by Accessibility.
+    static func documentURL(of window: AXUIElement) -> URL? {
+        if let url = fileURL(window, kAXDocumentAttribute) ?? fileURL(window, kAXURLAttribute) {
+            return url
+        }
+        if let rawProxy = value(window, kAXProxyAttribute), CFGetTypeID(rawProxy) == AXUIElementGetTypeID() {
+            return fileURL(rawProxy as! AXUIElement, kAXURLAttribute)
+        }
+        return nil
     }
 
     static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
@@ -578,7 +602,7 @@ final class FinderAgent {
         if settings.standardWindowsOnly && subrole != kAXStandardWindowSubrole {
             return skip("it is a \(subrole), not an ordinary Finder window")
         }
-        if let reason = reasonToSkip(window, settings: settings, application: application) { return skip(reason) }
+        if let reason = reasonToSkip(window, settings: settings, application: application, settled: false) { return skip(reason) }
         if AX.bool(window, "AXFullScreen") == true { return skip("full screen") }
         if AX.bool(window, kAXMinimizedAttribute) == true { return skip("minimised") }
         guard AX.isSettable(window, kAXPositionAttribute), AX.isSettable(window, kAXSizeAttribute) else {
@@ -590,7 +614,7 @@ final class FinderAgent {
             self.retained.removeAll { $0 === finished }
             if frame == nil { return }
             let latest = loadSettings()
-            if let reason = self.reasonToSkip(window, settings: latest, application: application) {
+            if let reason = self.reasonToSkip(window, settings: latest, application: application, settled: true) {
                 if latest.verbose { logLine("Left a window alone: \(reason)") }
                 return
             }
@@ -633,11 +657,54 @@ final class FinderAgent {
         return false
     }
 
+    /// Checks whether a local URL lives on a mounted disk image (such as a .dmg).
+    private func isDiskImageURL(_ url: URL) -> Bool {
+        var info = statfs()
+        guard statfs(url.path, &info) == 0 else { return false }
+        let device = withUnsafePointer(to: &info.f_mntfromname) {
+            $0.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+        }
+        guard device.hasPrefix("/dev/"),
+              let session = DASessionCreate(kCFAllocatorDefault),
+              let disk = DADiskCreateFromBSDName(kCFAllocatorDefault, session, device),
+              let description = DADiskCopyDescription(disk) as? [String: Any] else {
+            return false
+        }
+        if let model = description[kDADiskDescriptionDeviceModelKey as String] as? String,
+           model == "Disk Image" {
+            return true
+        }
+        if let devicePath = description[kDADiskDescriptionDevicePathKey as String] as? String,
+           devicePath.contains("DiskImage") || devicePath.contains("IOHDIX") {
+            return true
+        }
+        return false
+    }
+
+    private func isDiskImageLike(_ window: AXUIElement) -> Bool {
+        guard let url = AX.documentURL(of: window) else { return false }
+        return isDiskImageURL(url)
+    }
+
+    /// Connect to Server (Cmd+K), utility panels, and custom DMG installer windows have no toolbar or sidebar
+    /// and no non-DMG folder URL. Checked after settle so normal windows still loading their toolbar aren't skipped.
+    private func isNonBrowserLike(_ window: AXUIElement) -> Bool {
+        let roles = AX.childRoles(of: window)
+        if roles.contains(kAXToolbarRole) || roles.contains(kAXSplitGroupRole) { return false }
+        if let url = AX.documentURL(of: window), !isDiskImageURL(url) { return false }
+        return true
+    }
+
     /// Why a window should be left alone, or nil if it looks like a normal new Finder window.
-    private func reasonToSkip(_ window: AXUIElement, settings: GlideSettings, application: AXUIElement) -> String? {
+    private func reasonToSkip(_ window: AXUIElement,
+                              settings: GlideSettings,
+                              application: AXUIElement,
+                              settled: Bool) -> String? {
         if isGetInfoLike(window, settings: settings) { return "it looks like a Get Info window" }
         if isProgressLike(window) { return "it looks like a copy or progress window" }
+        if isDiskImageLike(window) { return "it is a disk image (DMG) window" }
         if isTabLike(window, application: application) { return "it looks like a new tab in an existing window, not a new window" }
+        if settled && isNonBrowserLike(window) { return "it has no toolbar or sidebar (such as Connect to Server or a utility window)" }
         return nil
     }
 
@@ -663,6 +730,8 @@ final class FinderAgent {
             if AX.string(other, kAXSubroleAttribute) == kAXStandardWindowSubrole,
                !isGetInfoLike(other, settings: settings),
                !isProgressLike(other),
+               !isDiskImageLike(other),
+               !isNonBrowserLike(other),
                let origin = AX.pointValue(other, kAXPositionAttribute) {
                 otherOrigins.append(origin)
             }
@@ -731,20 +800,23 @@ final class FinderAgent {
 
     /// Finder's front browser window, even while Finder Glider itself is the active app.
     private func frontWindow(of application: AXUIElement) -> AXUIElement? {
+        let settings = loadSettings()
+        func isBrowserWindow(_ candidate: AXUIElement) -> Bool {
+            return AX.string(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole
+                && !isGetInfoLike(candidate, settings: settings)
+                && !isProgressLike(candidate)
+                && !isDiskImageLike(candidate)
+                && !isNonBrowserLike(candidate)
+        }
         for attribute in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
             if let raw = AX.value(application, attribute), CFGetTypeID(raw) == AXUIElementGetTypeID() {
                 let candidate = raw as! AXUIElement
-                if AX.string(candidate, kAXSubroleAttribute) == kAXStandardWindowSubrole,
-                   !isGetInfoLike(candidate, settings: loadSettings()),
-                   !isProgressLike(candidate) {
+                if isBrowserWindow(candidate) {
                     return candidate
                 }
             }
         }
-        let settings = loadSettings()
-        return AX.windows(of: application).first {
-            AX.string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole && !isGetInfoLike($0, settings: settings) && !isProgressLike($0)
-        }
+        return AX.windows(of: application).first { isBrowserWindow($0) }
     }
 
     /// Moves the front Finder window to where `settings` say, as a demonstration.
